@@ -1,32 +1,30 @@
-# news-image-20261128
+# One Day in One Image — 28 November 2026
 
 [![make.fun · news-image-20261128](https://make.fun/badge/news-image-20261128.svg)](https://make.fun/bounty/news-image-20261128?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261128)
 [![rank](https://make.fun/badge/news-image-20261128/cj473565/news-image-20261128/rank.svg)](https://make.fun/bounty/news-image-20261128/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261128)
 [![reward](https://make.fun/badge/news-image-20261128/cj473565/news-image-20261128/reward.svg)](https://make.fun/bounty/news-image-20261128?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261128)
 
-One image that sums up the world news of Saturday, 28 November 2026: six stories from that day, drawn together into one newspaper front page.
+A single front page for Saturday, 28 November 2026: the day's world news, told in six illustrated panels beneath one masthead.
 
-## What's in the image
+## The six stories
 
-The picture brings together these six news stories from 28 November 2026:
+- **A school blast in Kunar, Afghanistan** — an explosion at a depot beside a school kills 7 students and wounds 97.
+- **Drones at a record pace** — Russia says it shot down 1,246 Ukrainian drones overnight, a record claim; Kyiv proposes a Black Sea ceasefire so food exports can flow.
+- **A missile over Riyadh** — Saudi air defences destroy a Houthi cruise missile aimed at the capital, the third weapon type fired at the kingdom in 72 hours.
+- **Taiwan votes** — local elections and a referendum on nuclear power, held while China sends 33 warplanes and eight warships around the island.
+- **A landslide in Victoria** — Australia's conservatives win big in the state election, ending twelve years of Labor government.
+- **A verdict in Kenya** — doomsday cult leader Paul Mackenzie is found guilty of the manslaughter of 123 followers.
 
-1. **School blast in Kunar** — 7 students killed, 97 hurt as a depot blast hits an Afghan school.
-2. **Drone war at record pace** — Russia claims 1,246 Ukrainian drones downed; Kyiv offers a Black Sea truce.
-3. **Missile over Riyadh** — Saudi air defences intercept a Houthi cruise missile.
-4. **Taiwan votes under jets** — Local elections and a nuclear vote as China sends warplanes.
-5. **Victoria landslide** — Conservatives end 12 years of Labor rule in Australia.
-6. **Cult verdict in Kenya** — A pastor is found guilty over the deaths of 123 followers.
+## What this repository holds
 
-## How it works
+Just two things: the finished artwork (`entry.png`, a 1024×1024 JPEG front page) and the runner (`main.ts`). The runner is plain Node 22 with no dependencies and no network access. When it runs it:
 
-The repository holds just the artwork (`entry.png`) and a small runner (`main.ts`, Node 22, standard library only, no network access). When the program runs, it:
+1. opens `entry.png` next to itself,
+2. proves the file is a real JPEG or PNG, exactly 1024×1024, and under the 1 MiB limit,
+3. copies it unchanged to `entry.png` in the output directory (`MAKEFUN_OUTPUT_DIR`, or `/output` by default),
+4. reads the copy back and checks byte count, magic bytes and SHA-256 hash against the original.
 
-- locates `entry.png` next to `main.ts`,
-- checks the file is a JPEG or PNG, under the 1 MiB gate, and exactly 1024×1024 pixels,
-- copies the image bytes unchanged to `entry.png` inside the output directory (`MAKEFUN_OUTPUT_DIR`, or `/output` when the variable is not set),
-- verifies the copy by comparing byte counts, image magic bytes and SHA-256 hashes.
-
-## Run it
+## Try it
 
 ```sh
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts

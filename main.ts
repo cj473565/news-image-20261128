@@ -1,16 +1,15 @@
-// One Day in One Image — World News, Saturday 28 November 2026.
+// Front-page runner for the 28 November 2026 world-news image.
 //
-// The repository holds the finished front page (entry.png, a 1024x1024
-// JPEG poster: six stories from 28 November 2026, each reported that day,
-// drawn as six illustrated panels under one masthead) and this runner.
-// Running the program hands the poster to the grader: it reads the
-// artwork next to this file, proves it is a real JPEG or PNG inside the
-// 1 MiB gate, writes it unchanged to entry.png in the output directory,
-// then reads the copy back and compares SHA-256 digests so a truncated
-// write can never slip through.
+// What lives in this repository is the finished poster itself
+// (entry.png: a 1024x1024 JPEG front page with six stories from Saturday
+// 28 November 2026, drawn as six illustrated panels under one masthead)
+// plus this small program. The grader runs the program with no network:
+// it opens the artwork beside this file, checks it really is a JPEG or
+// PNG of the right size and under the 1 MiB cap, copies the bytes
+// untouched into entry.png in the output directory, and then reads the
+// copy back to prove nothing was lost or altered on the way.
 //
-// Node 22, standard library only, no network. Outside the grader's
-// container, MAKEFUN_OUTPUT_DIR stands in for /output:
+// Run it outside the grader like this:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
@@ -18,77 +17,93 @@ import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const MAX_BYTES = 1024 * 1024;
+const BYTE_CAP = 1024 * 1024;
+const SIDE = 1024;
 
-function kindOf(bytes: Buffer): 'JPEG' | 'PNG' | null {
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return 'JPEG';
-  }
-  const pngMagic = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  if (bytes.length >= 8 && pngMagic.every((b, i) => bytes[i] === b)) {
-    return 'PNG';
-  }
+const JPEG_MAGIC = Buffer.from([0xff, 0xd8, 0xff]);
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function detectFormat(bytes: Buffer): 'JPEG' | 'PNG' | null {
+  if (bytes.subarray(0, 3).equals(JPEG_MAGIC)) return 'JPEG';
+  if (bytes.subarray(0, 8).equals(PNG_MAGIC)) return 'PNG';
   return null;
 }
 
-function dimensionsOf(bytes: Buffer, kind: 'JPEG' | 'PNG'): [number, number] {
-  if (kind === 'PNG') {
-    return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
-  }
-  // JPEG: walk markers to a start-of-frame segment, which carries height/width.
-  let i = 2;
-  while (i + 9 < bytes.length) {
-    if (bytes[i] !== 0xff) throw new Error('bad JPEG marker stream');
-    const marker = bytes[i + 1];
-    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
-      i += 2;
-      continue;
-    }
-    const len = bytes.readUInt16BE(i + 2);
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      return [bytes.readUInt16BE(i + 7), bytes.readUInt16BE(i + 5)];
-    }
-    i += 2 + len;
-  }
-  throw new Error('no JPEG start-of-frame found');
+function pngSize(bytes: Buffer): [number, number] {
+  return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
 }
 
-function sha256(bytes: Buffer): string {
+function jpegSize(bytes: Buffer): [number, number] {
+  // Walk the marker segments until a frame header (SOFn) gives the size.
+  let pos = 2;
+  while (pos + 9 < bytes.length) {
+    if (bytes[pos] !== 0xff) {
+      throw new Error('marker stream is broken at offset ' + pos);
+    }
+    const marker = bytes[pos + 1];
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      pos += 2;
+      continue;
+    }
+    const segmentLength = bytes.readUInt16BE(pos + 2);
+    const isFrame =
+      marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+    if (isFrame) {
+      return [bytes.readUInt16BE(pos + 7), bytes.readUInt16BE(pos + 5)];
+    }
+    pos += 2 + segmentLength;
+  }
+  throw new Error('no frame header in this JPEG');
+}
+
+function digest(bytes: Buffer): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-async function main(): Promise<void> {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const artwork = await readFile(join(here, 'entry.png'));
-  const kind = kindOf(artwork);
-  if (kind === null) {
-    throw new Error('entry.png is neither a JPEG nor a PNG');
+async function verifyCopy(
+  destination: string,
+  expected: Buffer,
+  format: 'JPEG' | 'PNG',
+): Promise<void> {
+  const landed = await readFile(destination);
+  const landedBytes = (await stat(destination)).size;
+  if (landedBytes !== expected.length) {
+    throw new Error('only ' + landedBytes + ' of ' + expected.length + ' bytes landed');
   }
-  if (artwork.length > MAX_BYTES) {
-    throw new Error(`entry.png is ${artwork.length} bytes, over the 1 MiB gate`);
+  if (detectFormat(landed) !== format) {
+    throw new Error('the written copy is no longer a ' + format);
   }
-  const [w, h] = dimensionsOf(artwork, kind);
-  if (w !== 1024 || h !== 1024) {
-    throw new Error(`entry.png is ${w}x${h}, expected 1024x1024`);
+  if (digest(landed) !== digest(expected)) {
+    throw new Error('the written copy differs from the artwork');
+  }
+}
+
+async function run(): Promise<void> {
+  const folder = dirname(fileURLToPath(import.meta.url));
+  const artwork = await readFile(join(folder, 'entry.png'));
+
+  const format = detectFormat(artwork);
+  if (format === null) {
+    throw new Error('entry.png is not a JPEG or a PNG');
+  }
+  if (artwork.length > BYTE_CAP) {
+    throw new Error('entry.png is ' + artwork.length + ' bytes, above the 1 MiB cap');
+  }
+  const [width, height] = format === 'PNG' ? pngSize(artwork) : jpegSize(artwork);
+  if (width !== SIDE || height !== SIDE) {
+    throw new Error('entry.png is ' + width + 'x' + height + ', not 1024x1024');
   }
 
   const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-  const target = join(outDir, 'entry.png');
+  const destination = join(outDir, 'entry.png');
   await mkdir(outDir, { recursive: true });
-  await writeFile(target, artwork);
+  await writeFile(destination, artwork);
+  await verifyCopy(destination, artwork, format);
 
-  const landed = await readFile(target);
-  const landedSize = (await stat(target)).size;
-  if (landedSize !== artwork.length) {
-    throw new Error(`wrote ${landedSize} bytes, expected ${artwork.length}`);
-  }
-  if (kindOf(landed) !== kind) {
-    throw new Error('the copy on disk lost its image magic bytes');
-  }
-  if (sha256(landed) !== sha256(artwork)) {
-    throw new Error('the copy on disk does not match the artwork');
-  }
-  console.log(`entry.png: ${artwork.length} bytes (${kind}), ${w}x${h}, sha256 ${sha256(artwork)}`);
+  console.log(
+    'entry.png delivered: ' + format + ' ' + width + 'x' + height + ', ' +
+    artwork.length + ' bytes, sha256 ' + digest(artwork),
+  );
 }
 
-await main();
+await run();
